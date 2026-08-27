@@ -86,27 +86,19 @@ export const postsModule = withAuth(new Elysia({ prefix: '/api/posts' }))
 	.put(
 		'/:id',
 		async ({ params, body, user, set }: any) => {
-			// ownership check
-			const isOwner = await service.isPostOwner(params.id, user.id);
+			const result = await service.updatePost(params.id, user.id, body);
 
-			if (!isOwner) {
-				set.status = 403;
+			if ('error' in result) {
+				set.status = result.error === 'not_found' ? 404 : 403;
 				return {
-					error: 'Forbidden',
-					message: 'You can only update your own posts',
+					error: result.error === 'not_found' ? 'Not Found' : 'Forbidden',
+					message: result.error === 'not_found' ? 'Post not found' : 'You can only update your own posts',
 				};
-			}
-
-			const post = await service.updatePost(params.id, body);
-
-			if (!post) {
-				set.status = 404;
-				return { error: 'Not Found', message: 'Post not found' };
 			}
 
 			return {
 				message: 'Post updated successfully',
-				data: post,
+				data: result.data,
 			};
 		},
 		{
@@ -130,18 +122,15 @@ export const postsModule = withAuth(new Elysia({ prefix: '/api/posts' }))
 	.delete(
 		'/:id',
 		async ({ params, user, set }: any) => {
-			// ownership check
-			const isOwner = await service.isPostOwner(params.id, user.id);
+			const result = await service.deletePost(params.id, user.id);
 
-			if (!isOwner) {
-				set.status = 403;
+			if ('error' in result) {
+				set.status = result.error === 'not_found' ? 404 : 403;
 				return {
-					error: 'Forbidden',
-					message: 'You can only delete your own posts',
+					error: result.error === 'not_found' ? 'Not Found' : 'Forbidden',
+					message: result.error === 'not_found' ? 'Post not found' : 'You can only delete your own posts',
 				};
 			}
-
-			await service.deletePost(params.id);
 
 			return {
 				message: 'Post deleted successfully',

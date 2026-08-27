@@ -1,73 +1,32 @@
-import { db } from '@common/db';
-import { posts, user } from '@common/db/schema';
-import { desc, eq } from 'drizzle-orm';
+import * as repository from './repository';
 
 export async function getAllPosts() {
-	return await db
-		.select({
-			id: posts.id,
-			title: posts.title,
-			content: posts.content,
-			authorId: posts.authorId,
-			authorName: user.name,
-			createdAt: posts.createdAt,
-			updatedAt: posts.updatedAt,
-		})
-		.from(posts)
-		.leftJoin(user, eq(posts.authorId, user.id))
-		.orderBy(desc(posts.createdAt));
+	return await repository.findAll();
 }
 
 export async function getPostById(id: string) {
-	const [post] = await db
-		.select({
-			id: posts.id,
-			title: posts.title,
-			content: posts.content,
-			authorId: posts.authorId,
-			authorName: user.name,
-			createdAt: posts.createdAt,
-			updatedAt: posts.updatedAt,
-		})
-		.from(posts)
-		.leftJoin(user, eq(posts.authorId, user.id))
-		.where(eq(posts.id, id));
-
-	return post;
+	return await repository.findById(id);
 }
 
-export async function createPost(data: {
-	title: string;
-	content: string;
-	authorId: string;
-}) {
-	const [post] = await db.insert(posts).values(data).returning();
-
-	return post;
+export async function createPost(data: { title: string; content: string; authorId: string }) {
+	return await repository.create(data);
 }
 
-export async function updatePost(id: string, data: { title?: string; content?: string }) {
-	const [post] = await db
-		.update(posts)
-		.set({
-			...data,
-			updatedAt: new Date(),
-		})
-		.where(eq(posts.id, id))
-		.returning();
+export async function updatePost(id: string, userId: string, data: { title?: string; content?: string }) {
+	const post = await repository.findById(id);
 
-	return post;
+	if (!post) return { error: 'not_found' as const };
+	if (post.authorId !== userId) return { error: 'forbidden' as const };
+
+	return { data: await repository.update(id, data) };
 }
 
-export async function deletePost(id: string) {
-	await db.delete(posts).where(eq(posts.id, id));
-}
+export async function deletePost(id: string, userId: string) {
+	const post = await repository.findById(id);
 
-export async function isPostOwner(postId: string, userId: string): Promise<boolean> {
-	const [post] = await db
-		.select({ authorId: posts.authorId })
-		.from(posts)
-		.where(eq(posts.id, postId));
+	if (!post) return { error: 'not_found' as const };
+	if (post.authorId !== userId) return { error: 'forbidden' as const };
 
-	return post?.authorId === userId;
+	await repository.remove(id);
+	return { data: true };
 }
